@@ -6,7 +6,12 @@
       "request": "launch",
       "name": "Temporal Dev Server",
       "runtimeExecutable": "temporal",
-      "runtimeArgs": ["server", "start-dev"],
+      "runtimeArgs": [
+        "server",
+        "start-dev",
+        "--search-attribute",
+        "agentStatus=Keyword"
+      ],
       "console": "integratedTerminal"
     },
     {

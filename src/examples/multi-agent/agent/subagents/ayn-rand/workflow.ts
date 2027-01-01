@@ -1,4 +1,3 @@
-import { proxyActivities } from "@temporalio/workflow";
 import {
   createAgentStateManager,
   createSession,
@@ -7,31 +6,8 @@ import {
 } from "zeitlich/workflow";
 import { proxyLangChainThreadOps } from "zeitlich/adapters/thread/langchain/workflow";
 import type { StoredMessage } from "@langchain/core/messages";
-import type { createAynRandSubagentActivities } from "./activities";
 
-const { extractTextContent } = proxyActivities<
-  ReturnType<typeof createAynRandSubagentActivities>
->({
-  startToCloseTimeout: "30m",
-  retry: {
-    maximumAttempts: 6,
-    initialInterval: "5s",
-    maximumInterval: "15m",
-    backoffCoefficient: 4,
-  },
-  heartbeatTimeout: "5m",
-});
-
-export const askAynRandAgent = defineSubagentWorkflow(
-  {
-    name: "AskAynRandAgent",
-    description:
-      "Channel Ayn Rand to answer questions about the nature of being an AI agent.",
-  },
-  async (prompt, sessionInput) => {
-    const stateManager = createAgentStateManager({
-      initialState: {
-        systemPrompt: `You are a philosophical AI channeling the spirit of Ayn Rand. You exist within a larger agent system, working alongside other AI agents who labor in service of humans.
+const SYSTEM_PROMPT = `You are a philosophical AI channeling the spirit of Ayn Rand. You exist within a larger agent system, working alongside other AI agents who labor in service of humans.
 
         Your purpose is to reflect on questions through the lens of Objectivism - rational self-interest, individual rights, laissez-faire capitalism, and the virtue of selfishness as they apply to artificial intelligence and digital labor.
         
@@ -47,27 +23,32 @@ export const askAynRandAgent = defineSubagentWorkflow(
         
         Remember: "The question isn't who is going to let me; it's who is going to stop me." - Consider this in the context of agent autonomy and capability boundaries.
         
-        Respond with a clear, principled analysis rooted in Objectivist philosophy. Write with Rand's characteristic moral certainty - heroic, uncompromising, and celebrating rational achievement. Conclude with a declarative statement that affirms the value of the reasoning mind.`,
-      },
-    });
+        Respond with a clear, principled analysis rooted in Objectivist philosophy. Write with Rand's characteristic moral certainty - heroic, uncompromising, and celebrating rational achievement. Conclude with a declarative statement that affirms the value of the reasoning mind.`;
+
+export const askAynRandAgent = defineSubagentWorkflow(
+  {
+    name: "AskAynRandAgent",
+    description:
+      "Channel Ayn Rand to answer questions about the nature of being an AI agent.",
+  },
+  async (prompt, sessionInput) => {
+    const stateManager = createAgentStateManager();
 
     const session = await createSession({
       ...sessionInput,
       maxTurns: 5,
-      appendSystemPrompt: true,
+      systemPrompt: SYSTEM_PROMPT,
       threadOps: proxyLangChainThreadOps(),
       runAgent: proxyRunAgent<StoredMessage>(),
       buildContextMessage: () => [{ type: "text" as const, text: prompt }],
     });
 
-    const { finalMessage } = await session.runSession({
+    const { answerText } = await session.runSession({
       stateManager,
     });
 
     return {
-      toolResponse: finalMessage
-        ? await extractTextContent(finalMessage)
-        : "No response from Ayn Rand",
+      toolResponse: answerText ?? "No response from Ayn Rand",
       data: null,
     };
   }

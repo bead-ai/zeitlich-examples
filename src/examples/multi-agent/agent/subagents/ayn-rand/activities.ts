@@ -1,10 +1,5 @@
 import type { RedisClientType } from "redis";
 import { ChatAnthropic } from "@langchain/anthropic";
-import {
-  mapStoredMessageToChatMessage,
-  type AIMessage,
-  type StoredMessage,
-} from "@langchain/core/messages";
 import { createRunAgentActivity } from "zeitlich";
 import {
   createLangChainAdapter,
@@ -13,28 +8,6 @@ import {
 import type { WorkflowClient } from "@temporalio/client";
 
 const SCOPE = "AskAynRandAgent";
-
-/**
- * Extracts text content from a StoredMessage
- */
-function extractTextContent(storedMessage: StoredMessage): string {
-  const message = mapStoredMessageToChatMessage(storedMessage) as AIMessage;
-  const content = message.content;
-  if (typeof content === "string") {
-    return content;
-  }
-  if (Array.isArray(content)) {
-    return content
-      .filter(
-        (part): part is { type: "text"; text: string } =>
-          typeof part === "object" && part.type === "text"
-      )
-      .map((part) => part.text)
-      .join("\n");
-  } else {
-    throw new Error("Invalid content");
-  }
-}
 
 /**
  * Creates activities for the Ayn Rand subagent workflow.
@@ -66,7 +39,5 @@ export const createAynRandSubagentActivities = ({
       }),
       SCOPE
     ),
-    extractTextContent: async (storedMessage: StoredMessage) =>
-      extractTextContent(storedMessage),
   };
 };

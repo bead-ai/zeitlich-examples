@@ -4,8 +4,8 @@ Example applications for [Zeitlich](https://www.npmjs.com/package/zeitlich) – 
 
 ## Prerequisites
 
-- Node.js >= 18
-- [Temporal server](https://docs.temporal.io/self-hosted) (local dev: `temporal server start-dev`)
+- Node.js >= 22
+- [Temporal server](https://docs.temporal.io/self-hosted) (local dev: `npm run dev:temporal`)
 - Redis
 
 ## Setup
@@ -29,6 +29,12 @@ ANTHROPIC_API_KEY=sk-...
 
    ```bash
    npm run dev:temporal
+   ```
+
+   This also registers the `agentStatus` search attribute, which zeitlich sets on every agent workflow. Without it, workflows never complete. If you use a Temporal server that is already running, register it once per namespace:
+
+   ```bash
+   temporal operator search-attribute create --name agentStatus --type Keyword
    ```
 
 2. **Start the worker** (in another terminal):
@@ -71,7 +77,7 @@ src/examples/multi-agent/
     ├── data.ts                          # In-memory FileResolver (invoices, clients, etc.)
     └── subagents/
         ├── nietzsche/
-        │   ├── workflow.ts              # Subagent workflow (returns text via Stored message)
+        │   ├── workflow.ts              # Subagent workflow (returns the session's answer text)
         │   └── activities.ts            # Subagent LLM invocation
         └── ayn-rand/
             ├── workflow.ts
@@ -82,11 +88,11 @@ Key patterns demonstrated:
 
 - **`createLangChainAdapter({ redis })`** for Redis-backed thread persistence (node-redis client)
 - **`createRunAgentActivity(client, invoker, scope)`** + **`proxyRunAgent<StoredMessage>()`** to wire the agent loop
-- **`createVirtualFsActivities()`** / **`proxyVirtualFsOps()`** with a custom **`FileResolver`**
-- **`withVirtualFs()`** to back the built-in `Read` / `Glob` / `Write` tool handlers with an in-memory filesystem
-- **`applyVirtualTreeMutations()`** to persist file writes into workflow state
-- **`defineTool()`** with per-tool `hooks` for state updates
+- **`bindVirtualFs(client, resolver)`** with a custom **`FileResolver`**: `.activities(scope)` resolves the file tree, `.wrap(handler)` backs the built-in `Read` / `Glob` / `Write` tool handlers with an in-memory filesystem
+- **`virtualFs: { ops: proxyVirtualFsOps(), ctx }`** on the session, which re-resolves the file tree after each write
+- **`defineTool()`** with per-tool `hooks` (`onPostToolUseSuccess`) for state updates
 - **`createSession()`** with `subagents`, `buildContextMessage`, and `systemPrompt`
+- **`answerText`** from `runSession()` to return a subagent's final answer
 - **`defineSubagent()`** with `thread: "fork"` for forked subagent threads
 
 The app uses the published **zeitlich** package; workflow code imports from `zeitlich/workflow`, activities and worker from `zeitlich`.
