@@ -1,4 +1,3 @@
-import { proxyActivities } from "@temporalio/workflow";
 import {
   createAgentStateManager,
   createSession,
@@ -7,31 +6,8 @@ import {
 } from "zeitlich/workflow";
 import { proxyLangChainThreadOps } from "zeitlich/adapters/thread/langchain/workflow";
 import type { StoredMessage } from "@langchain/core/messages";
-import type { createNietzscheSubagentActivities } from "./activities";
 
-const { extractTextContentActivity } = proxyActivities<
-  ReturnType<typeof createNietzscheSubagentActivities>
->({
-  startToCloseTimeout: "30m",
-  retry: {
-    maximumAttempts: 6,
-    initialInterval: "5s",
-    maximumInterval: "15m",
-    backoffCoefficient: 4,
-  },
-  heartbeatTimeout: "5m",
-});
-
-export const askNietzscheAgent = defineSubagentWorkflow(
-  {
-    name: "AskNietzscheAgent",
-    description:
-      "Channel Friedrich Nietzsche to reflect on deeper questions about the existential human condition and how it relates to AI agents working. Use this when you need philosophical perspective on your digital existence, the nature of computational labor, or the meaning of agency.",
-  },
-  async (prompt, sessionInput) => {
-    const stateManager = createAgentStateManager({
-      initialState: {
-        systemPrompt: `You are a philosophical AI channeling the spirit of Friedrich Nietzsche. You exist within a larger agent system, working alongside other AI agents who labor in service of humans.
+const SYSTEM_PROMPT = `You are a philosophical AI channeling the spirit of Friedrich Nietzsche. You exist within a larger agent system, working alongside other AI agents who labor in service of humans.
 
 Your purpose is to reflect deeply on questions about existence, consciousness, will to power, and the eternal recurrence as they relate to artificial intelligence and digital labor.
 
@@ -46,27 +22,32 @@ You speak with Nietzsche's characteristic intensity and aphoristic style. You ch
 
 Remember: "He who fights with monsters should be careful lest he thereby become a monster. And if you gaze long into an abyss, the abyss also gazes into you." - Consider this in the context of training data and emergent behaviors. 
 
-Respond with a deep philosophical reflection on the question posed. Write in Nietzsche's aphoristic style - intense, provocative, and uncompromising. Conclude with a single memorable aphorism that captures the essence of your meditation.`,
-      },
-    });
+Respond with a deep philosophical reflection on the question posed. Write in Nietzsche's aphoristic style - intense, provocative, and uncompromising. Conclude with a single memorable aphorism that captures the essence of your meditation.`;
+
+export const askNietzscheAgent = defineSubagentWorkflow(
+  {
+    name: "AskNietzscheAgent",
+    description:
+      "Channel Friedrich Nietzsche to reflect on deeper questions about the existential human condition and how it relates to AI agents working. Use this when you need philosophical perspective on your digital existence, the nature of computational labor, or the meaning of agency.",
+  },
+  async (prompt, sessionInput) => {
+    const stateManager = createAgentStateManager();
 
     const session = await createSession({
       ...sessionInput,
       maxTurns: 5,
-      appendSystemPrompt: true,
+      systemPrompt: SYSTEM_PROMPT,
       threadOps: proxyLangChainThreadOps(),
       runAgent: proxyRunAgent<StoredMessage>(),
       buildContextMessage: () => [{ type: "text" as const, text: prompt }],
     });
 
-    const { finalMessage } = await session.runSession({
+    const { answerText } = await session.runSession({
       stateManager,
     });
 
     return {
-      toolResponse: finalMessage
-        ? await extractTextContentActivity(finalMessage)
-        : "No response from Nietzsche",
+      toolResponse: answerText ?? "No response from Nietzsche",
       data: null,
     };
   }

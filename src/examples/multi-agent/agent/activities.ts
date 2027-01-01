@@ -1,22 +1,16 @@
 import { ChatAnthropic } from "@langchain/anthropic";
 import {
+  bindVirtualFs,
   createAskUserQuestionHandler,
   createRunAgentActivity,
-  createVirtualFsActivities,
   globHandler,
   readFileHandler,
-  withVirtualFs,
   writeFileHandler,
   type ActivityToolHandler,
-  type FileEntryMetadata,
   type Sandbox,
   type SandboxContext,
 } from "zeitlich";
-import {
-  fileSystemData,
-  inMemoryFileResolver,
-  type FileSystemContext,
-} from "./data";
+import { fileSystemData, inMemoryFileResolver } from "./data";
 import type { WorkflowClient } from "@temporalio/client";
 import { createLangChainAdapter } from "zeitlich/adapters/thread/langchain";
 import type { RedisClientType } from "redis";
@@ -31,10 +25,11 @@ export const createMainAgentActivities = ({
   redis: RedisClientType;
 }) => {
   const adapter = createLangChainAdapter({ redis });
+  const virtualFs = bindVirtualFs(client, inMemoryFileResolver);
 
   /**
    * Adapts the built-in sandbox-backed file tool handlers to the in-memory
-   * virtual filesystem. `withVirtualFs` resolves an ephemeral filesystem from
+   * virtual filesystem. `virtualFs.wrap` resolves an ephemeral filesystem from
    * the workflow's file tree and exposes it via `ctx.virtualFs`; the built-in
    * handlers only ever read `ctx.sandbox.fs`, so we pass the virtual
    * filesystem through under that key.
@@ -42,13 +37,7 @@ export const createMainAgentActivities = ({
   const virtualFsHandler = <TArgs, TResult, TResponse>(
     handler: ActivityToolHandler<TArgs, TResult, SandboxContext, TResponse>
   ) =>
-    withVirtualFs<
-      TArgs,
-      TResult,
-      FileSystemContext,
-      FileEntryMetadata,
-      TResponse
-    >(client, inMemoryFileResolver, (args, ctx) =>
+    virtualFs.wrap<TArgs, TResult, TResponse>((args, ctx) =>
       handler(args, {
         ...ctx,
         sandboxId: "virtual",
@@ -58,7 +47,7 @@ export const createMainAgentActivities = ({
 
   return {
     ...adapter.createActivities(SCOPE),
-    ...createVirtualFsActivities(inMemoryFileResolver, SCOPE),
+    ...virtualFs.activities(SCOPE),
     ...createRunAgentActivity(
       client,
       adapter.createModelInvoker(

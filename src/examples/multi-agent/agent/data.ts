@@ -368,7 +368,7 @@ const toContent = (content: string | Uint8Array): string =>
  * In a real application this bridges to a database, object store, or other
  * CRUD layer. Here it keeps everything in memory so the example runs without
  * external services. The session resolves the file tree on start and tool
- * handlers wrapped with `withVirtualFs` read/write through this resolver.
+ * handlers wrapped with `bindVirtualFs(...).wrap` read/write through this resolver.
  */
 export const inMemoryFileResolver: FileResolver<FileSystemContext> = {
   async resolveEntries() {
@@ -388,6 +388,7 @@ export const inMemoryFileResolver: FileResolver<FileSystemContext> = {
   },
   async writeFile(id, content) {
     fileSystemData[id] = toContent(content);
+    return {};
   },
   async createFile(path, content) {
     const key = toKey(path);
